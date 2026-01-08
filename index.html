@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HiFi Assembly Calculator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        h1 {
+            font-size: 1.4rem;
+            margin-bottom: 0.5rem;
+        }
+        .subtitle {
+            color: #666;
+            font-size: 0.85rem;
+            margin-bottom: 1.5rem;
+        }
+        .settings {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .settings label {
+            font-size: 0.85rem;
+            color: #444;
+        }
+        .settings input {
+            width: 80px;
+            padding: 5px 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-left: 10px;
+        }
+        .fragment {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .fragment-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .fragment-header input {
+            font-weight: 600;
+            border: none;
+            font-size: 1rem;
+            padding: 2px 5px;
+            background: #f0f0f0;
+            border-radius: 4px;
+        }
+        .fragment-header button {
+            background: none;
+            border: none;
+            color: #999;
+            cursor: pointer;
+            font-size: 1.2rem;
+        }
+        .fragment-header button:hover {
+            color: #e74c3c;
+        }
+        .inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .inputs label {
+            font-size: 0.75rem;
+            color: #666;
+            display: block;
+            margin-bottom: 3px;
+        }
+        .inputs input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        .result {
+            background: #e8f5e9;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        .result strong {
+            color: #2e7d32;
+        }
+        .add-btn {
+            width: 100%;
+            padding: 12px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            margin-bottom: 15px;
+        }
+        .add-btn:hover {
+            background: #2980b9;
+        }
+        .total {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .total h3 {
+            margin: 0 0 10px 0;
+            font-size: 0.9rem;
+        }
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            font-size: 0.85rem;
+        }
+        .total-row.final {
+            border-top: 1px solid #ddd;
+            margin-top: 5px;
+            padding-top: 10px;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <h1>HiFi Assembly Calculator</h1>
+    <p class="subtitle">Calculate fragment volumes for Gibson/HiFi assembly</p>
+    
+    <div class="settings">
+        <label>
+            Target per fragment:
+            <input type="number" id="targetPmol" value="0.05" step="0.01"> pmol
+        </label>
+    </div>
+
+    <div id="fragments"></div>
+    
+    <button class="add-btn" onclick="addFragment()">+ Add Fragment</button>
+    
+    <div class="total">
+        <h3>Summary</h3>
+        <div id="summary"></div>
+    </div>
+
+    <script>
+        let fragmentCount = 0;
+
+        // Adds a new fragment row to the calculator
+        function addFragment() {
+            fragmentCount++;
+            const container = document.getElementById('fragments');
+            const div = document.createElement('div');
+            div.className = 'fragment';
+            div.id = `fragment-${fragmentCount}`;
+            div.innerHTML = `
+                <div class="fragment-header">
+                    <input type="text" value="Fragment ${fragmentCount}" onchange="calculate()">
+                    <button onclick="removeFragment(${fragmentCount})">×</button>
+                </div>
+                <div class="inputs">
+                    <div>
+                        <label>Length (bp)</label>
+                        <input type="number" class="length" placeholder="e.g. 3000" oninput="calculate()">
+                    </div>
+                    <div>
+                        <label>Concentration (ng/µL)</label>
+                        <input type="number" class="conc" placeholder="e.g. 50" oninput="calculate()">
+                    </div>
+                </div>
+                <div class="result">
+                    Volume needed: <strong class="volume">—</strong>
+                </div>
+            `;
+            container.appendChild(div);
+            calculate();
+        }
+
+        function removeFragment(id) {
+            document.getElementById(`fragment-${id}`).remove();
+            calculate();
+        }
+
+        // Core calculation: converts ng/µL to pmol/µL, then determines volume
+        // Formula: pmol/µL = (ng/µL) / (bp × 650 Da/bp) × 1000
+        function calculate() {
+            const targetPmol = parseFloat(document.getElementById('targetPmol').value) || 0.05;
+            const fragments = document.querySelectorAll('.fragment');
+            let totalVolume = 0;
+            let summaryHtml = '';
+
+            fragments.forEach(frag => {
+                const name = frag.querySelector('.fragment-header input').value;
+                const length = parseFloat(frag.querySelector('.length').value);
+                const conc = parseFloat(frag.querySelector('.conc').value);
+                const volumeDisplay = frag.querySelector('.volume');
+
+                if (length && conc) {
+                    // Convert to pmol/µL then calculate volume for target pmol
+                    const pmolPerUl = (conc / (length * 650)) * 1000;
+                    const volumeNeeded = targetPmol / pmolPerUl;
+                    volumeDisplay.textContent = volumeNeeded.toFixed(2) + ' µL';
+                    totalVolume += volumeNeeded;
+                    summaryHtml += `<div class="total-row"><span>${name}</span><span>${volumeNeeded.toFixed(2)} µL</span></div>`;
+                } else {
+                    volumeDisplay.textContent = '—';
+                }
+            });
+
+            // Add water to reach 5 µL total (typical HiFi reaction input)
+            const waterVolume = Math.max(0, 5 - totalVolume);
+            summaryHtml += `<div class="total-row"><span>Water</span><span>${waterVolume.toFixed(2)} µL</span></div>`;
+            summaryHtml += `<div class="total-row final"><span>Total DNA mix</span><span>5.00 µL</span></div>`;
+            summaryHtml += `<div class="total-row"><span>+ HiFi Master Mix</span><span>5.00 µL</span></div>`;
+            summaryHtml += `<div class="total-row final"><span>Final reaction</span><span>10.00 µL</span></div>`;
+
+            document.getElementById('summary').innerHTML = summaryHtml;
+        }
+
+        // Start with two fragments (typical: vector + insert)
+        addFragment();
+        addFragment();
+    </script>
+</body>
+</html>
