@@ -137,6 +137,27 @@
             padding-top: 10px;
             font-weight: 600;
         }
+        .copy-btn {
+            width: 100%;
+            padding: 10px;
+            background: #6c5ce7;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            margin-top: 15px;
+        }
+        .copy-btn:hover {
+            background: #5b4cdb;
+        }
+        .copy-feedback {
+            text-align: center;
+            font-size: 0.8rem;
+            color: #27ae60;
+            margin-top: 8px;
+            min-height: 1.2em;
+        }
     </style>
 </head>
 <body>
@@ -157,6 +178,8 @@
     <div class="total">
         <h3>Summary</h3>
         <div id="summary"></div>
+        <button class="copy-btn" onclick="copyToNotion()">📋 Copy table for Notion</button>
+        <div id="copyFeedback" class="copy-feedback"></div>
     </div>
 
     <script>
@@ -231,6 +254,61 @@
             summaryHtml += `<div class="total-row final"><span>Final reaction</span><span>10.00 µL</span></div>`;
 
             document.getElementById('summary').innerHTML = summaryHtml;
+        }
+
+        // Generates a markdown table and copies it to clipboard for Notion
+        function copyToNotion() {
+            const targetPmol = parseFloat(document.getElementById('targetPmol').value) || 0.05;
+            const fragments = document.querySelectorAll('.fragment');
+            
+            // Build table rows
+            let rows = [];
+            let totalVolume = 0;
+
+            fragments.forEach(frag => {
+                const name = frag.querySelector('.fragment-header input').value;
+                const length = parseFloat(frag.querySelector('.length').value);
+                const conc = parseFloat(frag.querySelector('.conc').value);
+
+                if (length && conc) {
+                    const pmolPerUl = (conc / (length * 650)) * 1000;
+                    const volumeNeeded = targetPmol / pmolPerUl;
+                    totalVolume += volumeNeeded;
+                    rows.push({
+                        name: name,
+                        length: length.toString(),
+                        conc: conc.toString(),
+                        volume: volumeNeeded.toFixed(2)
+                    });
+                }
+            });
+
+            const waterVolume = Math.max(0, 5 - totalVolume);
+
+            // Build markdown table
+            let md = `| Fragment | Length (bp) | Conc (ng/µL) | Volume (µL) |\n`;
+            md += `| --- | --- | --- | --- |\n`;
+            
+            rows.forEach(r => {
+                md += `| ${r.name} | ${r.length} | ${r.conc} | ${r.volume} |\n`;
+            });
+            
+            md += `| Water | — | — | ${waterVolume.toFixed(2)} |\n`;
+            md += `| **Total DNA mix** | | | **5.00** |\n`;
+            md += `| + HiFi Master Mix | | | 5.00 |\n`;
+            md += `| **Final reaction** | | | **10.00** |\n`;
+
+            // Copy to clipboard
+            navigator.clipboard.writeText(md).then(() => {
+                const feedback = document.getElementById('copyFeedback');
+                feedback.textContent = '✓ Copied! Paste into Notion';
+                setTimeout(() => { feedback.textContent = ''; }, 2500);
+            }).catch(err => {
+                console.error('Copy failed:', err);
+                const feedback = document.getElementById('copyFeedback');
+                feedback.textContent = 'Copy failed — try selecting manually';
+                feedback.style.color = '#e74c3c';
+            });
         }
 
         // Start with two fragments (typical: vector + insert)
